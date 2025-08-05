@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>실시간 도서 상태 목록</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif; 
+      padding: 20px; 
+      background-color: #f4f7f6;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background-color: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    h2 { text-align: center; color: #333; margin-bottom: 25px; }
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+    .search-box, .sort-box { display: flex; align-items: center; gap: 10px; }
+    input[type="text"] { padding: 10px; border: 1px solid #ddd; border-radius: 8px; width: 250px; }
+    button {
+      padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer;
+      font-size: 14px; font-weight: bold; background-color: #27ae60;
+      color: white; transition: background-color 0.3s ease;
+    }
+    button:hover { background-color: #229954; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border-bottom: 1px solid #ddd; padding: 12px; text-align: left; }
+    th { background-color: #f9f9f9; font-weight: 600; }
+    tr:hover { background-color: #f5f5f5; }
+    .status-borrowed { color: #e74c3c; font-weight: bold; }
+    .status-available { color: #27ae60; font-weight: bold; }
+    .loader { text-align: center; padding: 40px; font-size: 18px; color: #777; }
+    .pagination { display: flex; justify-content: center; align-items: center; margin-top: 25px; gap: 10px; }
+    .pagination button {
+      background-color: #fff; color: #3498db; border: 1px solid #ddd;
+      font-weight: 600; min-width: 40px; padding: 8px 12px;
+    }
+    .pagination button:hover { background-color: #f0f8ff; }
+    .pagination span { font-size: 14px; color: #555; font-weight: 500; }
+    .pagination button:disabled { background-color: #f5f5f5; color: #aaa; cursor: not-allowed; border-color: #eee; }
+    .back-link { display: block; text-align: center; margin-top: 30px; color: #555; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>📋 실시간 도서 상태 목록</h2>
+    <div class="controls">
+      <div class="search-box">
+        <label for="searchInput">🔍</label>
+        <input type="text" id="searchInput" placeholder="도서명, 서가, 출판사 등으로 검색" oninput="handleFilterChange()" />
+      </div>
+      <div class="sort-box">
+        <input type="checkbox" id="sortBorrowedFirst" onchange="handleFilterChange()">
+        <label for="sortBorrowedFirst">대여중인 도서 먼저 보기</label>
+      </div>
+      <button onclick="downloadExcel()">📥 엑셀로 저장</button>
+    </div>
+    <table id="bookTable">
+      <thead>
+        <tr>
+          <th>도서명</th>
+          <th>출판사</th>
+          <th>서가 위치</th>
+          <th>상태</th>
+          <th>대여자</th>
+          <th>대여일</th>
+          <th>반납일</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="7" class="loader">데이터를 불러오는 중입니다...</td></tr>
+      </tbody>
+    </table>
+    <div id="pagination" class="pagination"></div>
+    <a href="main.html" class="back-link">← 메인으로 돌아가기</a>
+  </div>
+
+  <script>
+    const SHEET_ID = "1VejQDYzj37F98mbUqnZXPDM2JM3Y90eRZCSNhiajlQ4"; // 본인 시트 ID 확인
+    let fullBookList = [];
+    let currentPage = 1;
+    const itemsPerPage = 15;
+
+    const searchInput = document.getElementById("searchInput");
+    const tableBody = document.querySelector("#bookTable tbody");
+    const sortCheckbox = document.getElementById("sortBorrowedFirst");
+    const paginationDiv = document.getElementById("pagination");
+
+    function maskName(name) {
+      if (!name || name.length < 2) return name;
+      if (name.length === 2) {
+        return name[0] + 'o';
+      }
+      return name[0] + 'o' + name.substring(2);
+    }
+
+    function handleFilterChange() {
+      currentPage = 1;
+      renderTableAndPagination();
+    }
+
+    function renderTableAndPagination() {
+      const searchTerm = searchInput.value.toLowerCase();
+      let filteredBooks = fullBookList.filter(book => 
+          book.title.toLowerCase().includes(searchTerm) || 
+          book.shelf.toLowerCase().includes(searchTerm) ||
+          book.publisher.toLowerCase().includes(searchTerm)
+      );
+
+      if (sortCheckbox.checked) {
+        filteredBooks.sort((a, b) => {
+          const aIsBorrowed = a.status === '대여중';
+          const bIsBorrowed = b.status === '대여중';
+          if (aIsBorrowed && !bIsBorrowed) return -1;
+          if (!aIsBorrowed && bIsBorrowed) return 1;
+          return a.title.localeCompare(b.title);
+        });
+      }
+
+      const totalItems = filteredBooks.length;
+      const totalPages = Math.ceil(totalItems / itemsPerPage);
+      const startIndex = (currentPage - 1) * itemsPerPage;
+      const paginatedBooks = filteredBooks.slice(startIndex, startIndex + itemsPerPage);
+
+      tableBody.innerHTML = "";
+      if (paginatedBooks.length === 0) {
+        tableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;">표시할 도서가 없습니다.</td></tr>';
+      } else {
+        paginatedBooks.forEach(book => {
+          const tr = document.createElement("tr");
+          const statusClass = book.status === "대여중" ? "status-borrowed" : "status-available";
+          tr.innerHTML = `
+            <td>${book.title}</td>
+            <td>${book.publisher}</td>
+            <td>${book.shelf}</td>
+            <td class="${statusClass}">${book.status}</td>
+            <td>${maskName(book.user) || ''}</td>
+            <td>${book.borrowDate || ''}</td>
+            <td>${book.returnDate || ''}</td>
+          `;
+          tableBody.appendChild(tr);
+        });
+      }
+      renderPagination(totalPages);
+    }
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+
+    function renderPagination(totalPages) {
+        paginationDiv.innerHTML = "";
+        if (totalPages <= 1) return;
+
+        const createButton = (text, page, disabled = false) => {
+            const button = document.createElement('button');
+            button.innerHTML = text;
+            button.disabled = disabled;
+            button.onclick = () => {
+                currentPage = page;
+                renderTableAndPagination();
+            };
+            return button;
+        };
+        
+        paginationDiv.appendChild(createButton('&laquo;', 1, currentPage === 1));
+        paginationDiv.appendChild(createButton('&lt;', currentPage - 1, currentPage === 1));
+        
+        const pageInfo = document.createElement('span');
+        pageInfo.textContent = `${currentPage} / ${totalPages}`;
+        paginationDiv.appendChild(pageInfo);
+        
+        paginationDiv.appendChild(createButton('&gt;', currentPage + 1, currentPage === totalPages));
+        paginationDiv.appendChild(createButton('&raquo;', totalPages, currentPage === totalPages));
+    }
+
+    function downloadExcel() {
+        const wsData = [["도서명", "출판사", "서가 위치", "상태", "대여자", "대여일", "반납일"]];
+        fullBookList.forEach(book => {
+            wsData.push([book.title, book.publisher, book.shelf, book.status, book.user || '', book.borrowDate || '', book.returnDate || '']);
+        });
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(wsData);
+        XLSX.utils.book_append_sheet(wb, ws, "실시간_도서목록");
+        XLSX.writeFile(wb, "실시간_도서목록.xlsx");
+    }
+
+    async function loadAndProcessData() {
+      try {
+        const bookListRes = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/도서목록`);
+        const bookListRows = await bookListRes.json();
+        
+        let bookCopies = bookListRows.map(row => {
+            const title = row["도서명"];
+            const shelf = row["책장코드"];
+            if (!title || !shelf) return null;
+            return { 
+                title, 
+                shelf, 
+                uniqueId: row["고유번호"] || '',
+                publisher: row["출판사명"] || '',
+                author: row["저자"] || '',
+                status: "보유중", 
+                user: "", 
+                borrowDate: "", 
+                returnDate: "" 
+            };
+        }).filter(Boolean);
+
+        const historyRes = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/대여기록`);
+        const historyRows = await historyRes.json();
+
+        const latestStatus = {};
+        historyRows.forEach(row => {
+            const uniqueId = row["고유번호"];
+            if (!uniqueId) return;
+            latestStatus[uniqueId] = {
+                status: row["상태"],
+                user: row["대여자"],
+                borrowDate: row["대여일"],
+                returnDate: row["반납일"]
+            };
+        });
+
+        bookCopies.forEach(book => {
+            if (latestStatus[book.uniqueId]) {
+                const latest = latestStatus[book.uniqueId];
+                if (latest.status === '대여') {
+                    book.status = "대여중";
+                    book.user = latest.user;
+                    book.borrowDate = latest.borrowDate;
+                    book.returnDate = '';
+                }
+            }
+        });
+        
+        fullBookList = bookCopies.sort((a,b) => a.title.localeCompare(b.title));
+        renderTableAndPagination();
+      } catch (error) {
+        console.error("데이터 처리 중 오류 발생:", error);
+        tableBody.innerHTML = '<tr><td colspan="7" class="loader error">데이터를 불러오는 데 실패했습니다. 시트 이름을 확인해주세요.</td></tr>';
+      }
+    }
+    loadAndProcessData();
+  </script>
+</body>
+</html>
+

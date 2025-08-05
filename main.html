@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>도서관리 시스템</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      background-color: #eef2f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .main-container {
+      text-align: center;
+      background-color: white;
+      padding: 50px;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+    }
+    h1 {
+      color: #2c3e50;
+      margin-bottom: 40px;
+      font-size: 2.5em;
+    }
+    .btn-container {
+      display: flex;
+      justify-content: center;
+      gap: 25px;
+    }
+    .menu-card {
+      background-color: #3498db;
+      color: white;
+      font-size: 1.2em;
+      padding: 30px 40px;
+      border-radius: 15px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-decoration: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 15px;
+      width: 180px;
+    }
+    .menu-card:hover {
+      transform: translateY(-10px);
+      box-shadow: 0 15px 30px rgba(52, 152, 219, 0.3);
+    }
+    .menu-card .icon {
+      font-size: 3em;
+    }
+    .menu-card.entry { background-color: #2ecc71; }
+    .menu-card.entry:hover { box-shadow: 0 15px 30px rgba(46, 204, 113, 0.3); }
+    .menu-card.list { background-color: #9b59b6; }
+    .menu-card.list:hover { box-shadow: 0 15px 30px rgba(155, 89, 182, 0.3); }
+   
+    .identity-footer {
+      position: fixed;
+      right: 15px;
+      bottom: 10px;
+      font-size: 16px;
+      color: #000000;
+      font-family: Arial, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div class="main-container">
+    <h1>📚 도서관리 시스템</h1>
+    <div class="btn-container">
+      <a href="IO_List.html" class="menu-card">
+        <div class="icon">📖</div>
+        <div>대여/반납</div>
+      </a>
+      <a href="New_Book.html" class="menu-card entry">
+        <div class="icon">📦</div>
+        <div>입책 모드</div>
+      </a>
+      <a href="Status_Report.html" class="menu-card list">
+        <div class="icon">📋</div>
+        <div>도서 목록</div>
+      </a>
+      
+    </div>
+     
+  </div>
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+
+   <div class="identity-footer">
+    @ba._.pul
+  </div>
+  
+</body>
+</html>

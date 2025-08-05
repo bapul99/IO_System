@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>도서 대여/반납</title>
+  <style>
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif; 
+      padding: 20px; 
+      background-color: #f4f7f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background-color: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 500px;
+    }
+    h2 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 25px;
+    }
+    .input-group {
+      margin-bottom: 20px;
+      position: relative;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 600;
+      color: #555;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    button {
+      flex-grow: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+      transition: background-color 0.3s ease;
+    }
+    #btn-borrow { background-color: #3498db; color: white; }
+    #btn-borrow:hover { background-color: #2980b9; }
+    #btn-return { background-color: #e74c3c; color: white; }
+    #btn-return:hover { background-color: #c0392b; }
+    button:disabled { background-color: #bdc3c7; cursor: not-allowed; }
+    #suggestions, #manager-suggestions, #student-suggestions {
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      background: white;
+      position: absolute;
+      width: 100%;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      margin-top: 4px;
+    }
+    .suggestion { cursor: pointer; padding: 10px; }
+    .suggestion:hover { background-color: #f0f0f0; }
+    #status-message {
+      text-align: center;
+      margin-top: 15px;
+      font-weight: bold;
+      min-height: 20px;
+    }
+    .success { color: #27ae60; }
+    .error { color: #c0392b; }
+    .info { color: #3498db; }
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 20px;
+      color: #555;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>📖 도서 대여/반납</h2>
+
+    <div class="input-group">
+      <label for="bookName">도서 선택</label>
+      <input type="text" id="bookName" placeholder="도서명 (서가 위치) - 고유번호로 검색" autocomplete="off"/>
+      <div id="suggestions"></div>
+    </div>
+    
+    <div class="input-group">
+      <label for="studentName">훈련생 이름</label>
+      <input type="text" id="studentName" placeholder="이름을 입력하세요" autocomplete="off" />
+      <div id="student-suggestions"></div>
+    </div>
+
+    <div class="input-group">
+      <label for="managerName">담당자 이름</label>
+      <input type="text" id="managerName" placeholder="담당자 이름을 입력하세요" autocomplete="off" />
+      <div id="manager-suggestions"></div>
+    </div>
+
+    <div id="status-message"></div>
+
+    <div class="btn-group">
+      <button id="btn-borrow" onclick="handleTransaction('대여')">📖 대여</button>
+      <button id="btn-return" onclick="handleTransaction('반납')">📕 반납</button>
+    </div>
+    <a href="main.html" class="back-link">← 메인으로 돌아가기</a>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUsZCgq3SjeV0cmKaLWUSyiLXQzb6TmWQSACkG43xQYYNASBsKIoNarpOwfXLeoHYL/exec"; // 본인 스크립트 URL 확인
+    const SHEET_ID = "1VejQDYzj37F98mbUqnZXPDM2JM3Y90eRZCSNhiajlQ4"; // 본인 시트 ID 확인
+    
+    let allBooks = []; 
+    let validNames = [];
+    const managers = ['박찬영', '조은미', '이병휘', '한민엽'];
+
+    const bookNameInput = document.getElementById("bookName");
+    const studentNameInput = document.getElementById("studentName");
+    const managerNameInput = document.getElementById("managerName");
+    const suggestionsDiv = document.getElementById("suggestions");
+    const studentSuggestionsDiv = document.getElementById("student-suggestions");
+    const managerSuggestionsDiv = document.getElementById("manager-suggestions");
+    const statusMessageDiv = document.getElementById("status-message");
+    const borrowButton = document.getElementById("btn-borrow");
+    const returnButton = document.getElementById("btn-return");
+
+    bookNameInput.addEventListener("input", () => handleAutocomplete(bookNameInput, allBooks.map(b => b.displayText), suggestionsDiv));
+    studentNameInput.addEventListener("input", () => handleAutocomplete(studentNameInput, validNames, studentSuggestionsDiv));
+    managerNameInput.addEventListener("input", () => handleAutocomplete(managerNameInput, managers, managerSuggestionsDiv));
+
+    document.addEventListener('click', (e) => {
+        if (!bookNameInput.contains(e.target)) suggestionsDiv.innerHTML = "";
+        if (!studentNameInput.contains(e.target)) studentSuggestionsDiv.innerHTML = "";
+        if (!managerNameInput.contains(e.target)) managerSuggestionsDiv.innerHTML = "";
+    });
+
+    function handleAutocomplete(inputElement, dataArray, suggestionDiv) {
+        const input = inputElement.value.toLowerCase();
+        suggestionDiv.innerHTML = "";
+        if (!input) return;
+        
+        const matches = dataArray.filter(item => item.toLowerCase().includes(input));
+        matches.forEach(item => {
+            const div = document.createElement("div");
+            div.textContent = item;
+            div.className = "suggestion";
+            div.onclick = () => {
+                inputElement.value = item;
+                suggestionDiv.innerHTML = "";
+            };
+            suggestionDiv.appendChild(div);
+        });
+    }
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+
+    function showStatusMessage(message, type = 'success') {
+        statusMessageDiv.textContent = message;
+        statusMessageDiv.className = type;
+        setTimeout(() => { statusMessageDiv.textContent = ""; statusMessageDiv.className = ""; }, 4000);
+    }
+
+    function toggleButtons(disabled) {
+        borrowButton.disabled = disabled;
+        returnButton.disabled = disabled;
+    }
+
+    async function handleTransaction(mode) {
+        const inputText = bookNameInput.value.trim();
+        const name = studentNameInput.value.trim();
+        const manager = managerNameInput.value.trim();
+
+        if (!inputText || !name || !manager) {
+            showStatusMessage("도서, 훈련생, 담당자를 모두 입력해주세요.", "error");
+            return;
+        }
+
+        const selectedBook = allBooks.find(b => b.displayText === inputText);
+
+        if (!selectedBook) {
+            showStatusMessage("목록에 없는 도서입니다. 자동완성을 이용해 선택해주세요.", "error");
+            return;
+        }
+        
+        if (!selectedBook.uniqueId) {
+            showStatusMessage("선택된 도서는 고유번호가 없습니다. '입책 모드'에서 정보를 업데이트해야 대여/반납이 가능합니다.", "error");
+            return;
+        }
+
+        if (!validNames.includes(name)) {
+            showStatusMessage(`'${name}'님은 훈련생 명단에 없습니다.`, "error");
+            return;
+        }
+        if (!managers.includes(manager)) {
+            showStatusMessage(`'${manager}'님은 담당자 명단에 없습니다.`, "error");
+            return;
+        }
+
+        const { title, shelf, status, user, uniqueId } = selectedBook;
+
+        if (mode === "대여") {
+            if (status === '대여중') {
+                showStatusMessage(`해당 도서는 이미 ${user}님이 대여중입니다.`, "error");
+                return;
+            }
+        } else if (mode === "반납") {
+            if (status !== '대여중') {
+                showStatusMessage("대여중인 도서가 아닙니다.", "error");
+                return;
+            }
+            if (user !== name) {
+                showStatusMessage(`이 책은 ${user}님이 대여했습니다. 본인만 반납할 수 있습니다.`, "error");
+                return;
+            }
+        }
+
+        toggleButtons(true);
+        showStatusMessage(`${mode} 처리 중...`, 'info');
+
+        try {
+            await fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode, book: title, shelf, uniqueId, borrower: name, manager })
+            });
+            
+            showStatusMessage(`'${title}' (${shelf}) 도서가 성공적으로 ${mode} 처리되었습니다.`, 'success');
+            bookNameInput.value = "";
+            studentNameInput.value = "";
+            managerNameInput.value = "";
+            
+            await loadAndProcessData();
+        } catch (error) {
+            console.error('Fetch Error:', error);
+            showStatusMessage("오류가 발생했습니다. 콘솔을 확인해주세요.", "error");
+        } finally {
+            toggleButtons(false);
+        }
+    }
+
+    async function loadAndProcessData() {
+        try {
+            // --- 변경: '도서목록' 시트에서 데이터 가져오기 ---
+            const bookListRes = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/도서목록`);
+            const bookListRows = await bookListRes.json();
+            
+            let bookCopies = bookListRows.map(row => {
+                const title = row["도서명"];
+                const shelf = row["책장코드"];
+                if (!title || !shelf) return null;
+
+                const uniqueId = row["고유번호"];
+                return {
+                    title,
+                    shelf,
+                    uniqueId,
+                    displayText: `${title} (${shelf}) - ${uniqueId || '고유번호없음'}`,
+                    status: "보유중",
+                    user: "",
+                };
+            }).filter(Boolean);
+
+            // --- 변경: '대여기록' 시트에서 데이터 가져오기 ---
+            const historyRes = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/대여기록`);
+            const historyRows = await historyRes.json();
+
+            const latestStatus = {};
+            historyRows.forEach(row => {
+                const uniqueId = row["고유번호"];
+                if (!uniqueId) return;
+                latestStatus[uniqueId] = { status: row["상태"], user: row["대여자"] };
+            });
+
+            bookCopies.forEach(book => {
+                if (book.uniqueId && latestStatus[book.uniqueId]) {
+                    const latest = latestStatus[book.uniqueId];
+                    if (latest.status === '대여') {
+                        book.status = "대여중";
+                        book.user = latest.user;
+                    }
+                }
+            });
+
+            allBooks = bookCopies;
+        } catch (error) {
+            console.error("도서 상태 데이터 로딩 실패:", error);
+            showStatusMessage("도서 목록을 불러오는 데 실패했습니다. 시트 이름을 확인해주세요.", "error");
+        }
+    }
+
+    async function initialize() {
+        showStatusMessage("데이터를 불러오는 중입니다...", "info");
+        toggleButtons(true);
+        try {
+            // --- 변경: '훈련생명단' 시트에서 데이터 가져오기 ---
+            const namesRes = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/훈련생명단`);
+            validNames = (await namesRes.json()).map(r => r["이름"]).filter(Boolean);
+        } catch (err) {
+            console.error("훈련생 명단 로딩 실패:", err);
+            showStatusMessage("훈련생 명단을 불러오는 데 실패했습니다. 시트 이름을 확인해주세요.", "error");
+        }
+        await loadAndProcessData();
+        statusMessageDiv.textContent = "";
+        toggleButtons(false);
+    }
+
+    initialize();
+  </script>
+</body>
+</html>

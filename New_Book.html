@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>입책 모드</title>
+  <style>
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif; 
+      padding: 20px; 
+      background-color: #f4f7f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background-color: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 500px;
+    }
+    h2 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 25px;
+    }
+    .input-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 600;
+      color: #555;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+      transition: background-color 0.3s ease;
+      background-color: #2ecc71;
+      color: white;
+      margin-top: 10px;
+    }
+    button:hover {
+      background-color: #27ae60;
+    }
+    button:disabled {
+        background-color: #bdc3c7;
+        cursor: not-allowed;
+    }
+    #status-message {
+      text-align: center;
+      margin-top: 15px;
+      font-weight: bold;
+      min-height: 20px;
+    }
+    .success { color: #27ae60; }
+    .error { color: #c0392b; }
+    .info { color: #3498db; }
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 20px;
+      color: #555;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>📦 입책 모드</h2>
+    
+    <div class="input-group">
+      <label for="bookTitleInput">도서명</label>
+      <input type="text" id="bookTitleInput" placeholder="예: Node.js 기본" />
+    </div>
+
+    <div class="input-group">
+        <label for="uniqueIdInput">고유번호</label>
+        <input type="text" id="uniqueIdInput" placeholder="도서 고유번호 입력" />
+    </div>
+
+    <div class="input-group">
+        <label for="publisherInput">출판사명</label>
+        <input type="text" id="publisherInput" placeholder="예: 한빛미디어" />
+    </div>
+
+    <div class="input-group">
+        <label for="authorInput">저자</label>
+        <input type="text" id="authorInput" placeholder="예: 홍길동" />
+    </div>
+
+    <div class="input-group">
+        <label for="shelfCodeInput">책장 코드</label>
+        <input type="text" id="shelfCodeInput" placeholder="예: A1" />
+    </div>
+    
+    <div id="status-message"></div>
+
+    <button id="processBtn" onclick="processBook()">✅ 도서 입책하기</button>
+
+    <a href="main.html" class="back-link">← 메인으로 돌아가기</a>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwUsZCgq3SjeV0cmKaLWUSyiLXQzb6TmWQSACkG43xQYYNASBsKIoNarpOwfXLeoHYL/exec"; // 본인 스크립트 URL 확인
+    const SHEET_ID = "1VejQDYzj37F98mbUqnZXPDM2JM3Y90eRZCSNhiajlQ4"; // 본인 시트 ID 확인
+
+    const bookTitleInput = document.getElementById("bookTitleInput");
+    const uniqueIdInput = document.getElementById("uniqueIdInput");
+    const publisherInput = document.getElementById("publisherInput");
+    const authorInput = document.getElementById("authorInput");
+    const shelfCodeInput = document.getElementById("shelfCodeInput");
+    const statusMessageDiv = document.getElementById("status-message");
+    const processBtn = document.getElementById("processBtn");
+
+    let existingBooks = [];
+
+    function showStatusMessage(message, type = 'success') {
+        statusMessageDiv.textContent = message;
+        statusMessageDiv.className = type;
+        setTimeout(() => {
+            statusMessageDiv.textContent = "";
+            statusMessageDiv.className = "";
+        }, 4000);
+    }
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+     // Created by @ba._.pul   // Created by @ba._.pul
+    async function loadExistingBooks() {
+        try {
+            // --- 변경: '도서목록' 시트에서 데이터 가져오기 ---
+            const res = await fetch(`https://opensheet.elk.sh/${SHEET_ID}/도서목록`);
+            existingBooks = await res.json();
+        } catch (error) {
+            console.error("기존 도서 목록 로드 실패:", error);
+            showStatusMessage("기존 도서 목록을 불러오는 데 실패했습니다. 시트 이름을 확인해주세요.", "error");
+        }
+    }
+
+    async function processBook() {
+      const book = bookTitleInput.value.trim();
+      const uniqueId = uniqueIdInput.value.trim();
+      const publisher = publisherInput.value.trim();
+      const author = authorInput.value.trim();
+      const shelf = shelfCodeInput.value.trim();
+      
+      if (!book || !uniqueId || !publisher || !author || !shelf) {
+        showStatusMessage("모든 항목을 입력해주세요.", "error");
+        return;
+      }
+
+      processBtn.disabled = true;
+      showStatusMessage("처리 중...", "info");
+
+      const existingBookByUID = existingBooks.find(b => b['고유번호'] === uniqueId);
+      if (existingBookByUID) {
+          showStatusMessage(`고유번호 '${uniqueId}'는 이미 '${existingBookByUID['도서명']}'(으)로 등록되어 있습니다.`, "error");
+          processBtn.disabled = false;
+          return;
+      }
+
+      const existingBookByTitle = existingBooks.find(b => b['도서명'] === book);
+      let mode = '입책';
+      let oldBookData = {};
+
+      if (existingBookByTitle) {
+        const isMove = confirm(`'${book}'은(는) 이미 '${existingBookByTitle['책장코드']}'에 존재합니다.\n기존 위치에서 현재 위치로 옮기시겠습니까?`);
+        if (isMove) {
+            mode = '이동';
+            oldBookData = { oldUniqueId: existingBookByTitle['고유번호'] };
+        } else {
+            mode = '입책';
+        }
+      }
+
+      const data = { 
+          mode, 
+          book, 
+          uniqueId, 
+          publisher, 
+          author, 
+          shelf,
+          ...oldBookData
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+
+        const successMessage = mode === '이동' 
+            ? `'${book}' 도서가 성공적으로 이동되었습니다.`
+            : `'${book}' 도서가 성공적으로 입책되었습니다.`;
+        
+        showStatusMessage(successMessage, 'success');
+        
+        bookTitleInput.value = "";
+        uniqueIdInput.value = "";
+        publisherInput.value = "";
+        authorInput.value = "";
+        shelfCodeInput.value = "";
+        
+        await loadExistingBooks();
+
+      } catch (error) {
+        console.error('Fetch Error:', error);
+        showStatusMessage("오류가 발생했습니다. 콘솔을 확인해주세요.", "error");
+      } finally {
+        processBtn.disabled = false;
+      }
+    }
+
+    loadExistingBooks();
+  </script>
+</body>
+</html>
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
+   <!-- Created by @ba._.pul -->  <!-- Created by @ba._.pul -->
